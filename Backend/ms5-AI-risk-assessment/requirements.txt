@@ -1,0 +1,28 @@
+# FastAPI core
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.3
+pydantic-settings==2.7.0
+
+# MongoDB
+motor==3.6.0
+beanie==1.27.0
+
+# RabbitMQ
+aio-pika==9.5.1
+
+# AI / ML
+scikit-learn==1.6.0
+numpy==2.2.0
+pandas==2.2.3
+
+# Optional: Transformers for advanced NLP (environmental report processing)
+# transformers==4.47.0
+# torch==2.5.1
+
+# Auth / JWT
+python-jose[cryptography]==3.3.0
+
+# Utilities
+python-dotenv==1.0.1
+structlog==24.4.0
