@@ -1,24 +1,26 @@
 # Index des contrats API et événements
 
-> **Version :** 2.0 — Architecture à 5 microservices (MS1, MS2, MS3, MS4, MS5-AI)  
-> **MS5 :** Python / FastAPI avec pipeline IA
+> **Version :** 3.0 — Architecture à 5 microservices  
+> **MS3 (groupe) :** Python / FastAPI avec pipeline IA (prédiction de risque)  
+> **MS5 (individuel) :** Java / Spring Boot — alertes, notifications et dispatch de missions  
+> **Config Server :** retiré de l'architecture
 
 ---
 
 ## Appels synchrones (REST / OpenFeign)
 
-| Source | Cible | Endpoint interne | Description |
-|---|---|---|---|
-| MS1 → MS3 | `GET /internal/zones/{zoneId}` | Consulter le contexte d'une zone forestière |
+| Source → Cible | Endpoint interne | Description |
+|---|---|---|
+| MS1 → MS3 | `GET /api/zones/{zoneId}` | Consulter le contexte d'une zone forestière |
 | MS2 → MS1 | `GET /internal/fires/{fireReportId}/existence` | Vérifier l'existence d'un signalement |
-| MS4 → MS2 | `GET /internal/interventions/{id}` | Vérifier une intervention avant affectation de ressource |
-| MS2 → MS4 | `GET /internal/resources/available` | Consulter les ressources disponibles pour une intervention |
+| MS4 → MS2 | `GET /internal/interventions/{id}` | Vérifier une intervention |
+| MS2 → MS4 | `GET /internal/resources/available` | Consulter les ressources disponibles |
 
 ---
 
 ## API REST publiques (via API Gateway)
 
-### MS1 — Fire Reporting & Monitoring
+### MS1 — Fire Reporting & Monitoring *(Java / Spring Boot / H2)*
 
 | Méthode | Endpoint | Description | Réponses |
 |---|---|---|---|
@@ -30,7 +32,7 @@
 | POST | `/api/fires/{id}/images` | Ajouter une image | 201, 400, 404 |
 | GET | `/api/fires/{id}/history` | Historique du statut | 200, 404 |
 
-### MS2 — Volunteer & Intervention Management
+### MS2 — Volunteer & Intervention Management *(Java / Spring Boot / H2)*
 
 | Méthode | Endpoint | Description | Réponses |
 |---|---|---|---|
@@ -47,7 +49,7 @@
 | POST | `/api/interventions/{id}/assign` | Affecter une équipe | 200, 404, 409 |
 | PATCH | `/api/interventions/{id}/status` | Modifier le statut | 200, 400, 404 |
 
-### MS3 — Forest Management & Risk Assessment
+### MS3 — AI Forest Management & Risk Assessment *(Python / FastAPI / MongoDB)*
 
 | Méthode | Endpoint | Description | Réponses |
 |---|---|---|---|
@@ -57,12 +59,13 @@
 | PUT | `/api/forests/{id}` | Modifier une forêt | 200, 404 |
 | POST | `/api/forests/{id}/zones` | Créer une zone | 201, 404 |
 | GET | `/api/zones/{id}` | Détail d'une zone | 200, 404 |
-| POST | `/api/zones/{id}/vegetation` | Ajouter des données végétation | 201, 404 |
-| POST | `/api/zones/{id}/environmental-data` | Ajouter des mesures | 201, 400, 404 |
-| POST | `/api/zones/{id}/risk-assessments` | Calculer une évaluation | 201, 400, 404 |
-| GET | `/api/zones/{id}/risk-assessments` | Historique des risques | 200, 404 |
+| POST | `/api/zones/{id}/vegetation` | Ajouter végétation | 201, 404 |
+| POST | `/api/environmental-data` | Enregistrer des mesures **(+ analyse IA)** | 201, 400, 404 |
+| POST | `/api/risk-assessments/zones/{id}` | **Calculer le risque (pipeline IA)** | 201, 400, 404 |
+| GET | `/api/risk-assessments/zones/{id}` | Historique des évaluations | 200, 404 |
+| GET | `/api/environmental-data/zones/{id}/stats` | **Statistiques IA environnementales** | 200, 404 |
 
-### MS4 — Equipment & Resource Management
+### MS4 — Equipment & Resource Management *(Java / Spring Boot / PostgreSQL)*
 
 | Méthode | Endpoint | Description | Réponses |
 |---|---|---|---|
@@ -74,24 +77,21 @@
 | POST | `/api/vehicles` | Enregistrer un véhicule | 201, 400 |
 | GET | `/api/vehicles` | Lister les véhicules | 200 |
 | GET | `/api/vehicles/{id}` | Détail d'un véhicule | 200, 404 |
-| PUT | `/api/vehicles/{id}` | Modifier un véhicule | 200, 400, 404 |
-| PATCH | `/api/vehicles/{id}/status` | Changer le statut | 200, 400, 404 |
 | POST | `/api/resource-assignments` | Affecter une ressource | 201, 400, 404, 409 |
-| GET | `/api/resource-assignments` | Lister les affectations | 200 |
-| PATCH | `/api/resource-assignments/{id}/status` | Modifier le statut | 200, 400, 404 |
+| PATCH | `/api/resource-assignments/{id}/status` | Modifier statut affectation | 200, 400, 404 |
 | POST | `/api/maintenance-records` | Créer un enregistrement maintenance | 201, 400, 404 |
-| GET | `/api/maintenance-records` | Lister l'historique maintenance | 200 |
-| GET | `/api/equipment/{id}/maintenance` | Historique maintenance d'un équipement | 200, 404 |
+| GET | `/api/equipment/{id}/maintenance` | Historique maintenance | 200, 404 |
 
-### MS5 — AI-Powered Notification (Python/FastAPI)
+### MS5 — Notification, Alert & Mission Dispatch *(Java / Spring Boot / H2)*
 
 | Méthode | Endpoint | Description | Réponses |
 |---|---|---|---|
 | GET | `/api/notifications` | Lister les notifications | 200, 401, 403 |
 | GET | `/api/notifications/{id}` | Détail d'une notification | 200, 404 |
 | GET | `/api/notifications/history` | Historique de livraison | 200, 401, 403 |
-| GET | `/api/notifications/analytics` | Statistiques IA (priorités, anomalies) | 200, 401, 403 |
-| POST | `/api/notifications/test` | Test d'envoi (protégé) | 202, 401, 403 |
+| GET | `/api/alerts` | Lister les alertes | 200, 401, 403 |
+| GET | `/api/alerts/{id}` | Détail d'une alerte | 200, 404 |
+| PATCH | `/api/alerts/{id}/acknowledge` | Acquitter une alerte | 200, 404 |
 
 ---
 
@@ -112,32 +112,15 @@
 
 ---
 
-## Pipeline IA dans MS5
+## Pipeline IA dans MS3 (et non MS5)
 
-Chaque événement consommé traverse le pipeline suivant :
+Chaque évaluation de risque traverse le pipeline :
 
-1. **Idempotency check** — vérifier si `eventId` a déjà été traité
-2. **AI Priority Scoring** — classifier l'urgence (LOW / MEDIUM / HIGH / CRITICAL) via Random Forest
-3. **NLP Summarization** — générer un message lisible via templates ou Transformers (BART)
-4. **Anomaly Detection** — détecter les patterns inhabituels via Isolation Forest
-5. **Notification dispatch** — créer et envoyer la notification (Email / SMS)
-6. **Delivery tracking** — enregistrer le résultat et l'historique
-
----
-
-## Enveloppe commune des événements
-
-```json
-{
-  "eventId": "uuid",
-  "eventType": "EVENT_TYPE",
-  "eventVersion": 1,
-  "occurredAt": "2026-12-12T09:30:00Z",
-  "producer": "ms-name",
-  "aggregateId": "resource-id",
-  "correlationId": "request-or-workflow-id",
-  "payload": { }
-}
-```
+1. **Retrieve data** — dernières données environnementales + végétation
+2. **ML Risk Prediction** — prédiction du score de risque (scikit-learn Random Forest)
+3. **Fire Weather Index** — calcul FWI (inspiré système canadien)
+4. **Environmental Anomaly Analysis** — détection de patterns inhabituels (Isolation Forest)
+5. **Persist assessment** — enregistrer dans MongoDB
+6. **Publish event** — `HIGH_RISK_DETECTED` si score ≥ seuil
 
 Tout changement de contrat nécessite revue par les services concernés.

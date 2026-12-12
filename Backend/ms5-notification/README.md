@@ -1,50 +1,32 @@
-# MS5 — AI-Powered Notification & Event Management
+# MS5 — Notification, Alert & Mission Dispatch
 
-**Responsabilité :** Partagée entre les 4 étudiants  
-**Base de données :** MongoDB (`notification_db`)  
-**Framework :** Python 3.11+ / FastAPI  
-**AI Engine :** scikit-learn + Hugging Face Transformers  
+**Responsable :** Étudiant 3  
+**Base de données :** H2 (`notification_db`)  
+**Framework :** Java / Spring Boot 3.x  
 
-## Pourquoi une stack différente ?
+## Description
 
-MS5 utilise intentionnellement **Python/FastAPI** au lieu de Spring Boot pour :
-1. **Diversité technologique** — démontrer la polyglottie dans une architecture microservices.
-2. **Écosystème IA/ML** — Python est l'écosystème naturel pour l'intégration de modèles d'intelligence artificielle.
-3. **Performance asynchrone** — FastAPI avec `asyncio` est adapté au traitement événementiel à haute fréquence.
+MS5 est un microservice classique (Java / Spring Boot) qui gère les alertes, les notifications et la communication des ordres de mission aux équipes. Il consomme les événements publiés par MS1, MS2, MS3 et MS4 via RabbitMQ, crée les alertes correspondantes et dispatch les notifications par e-mail/SMS.
 
-## Capacités IA
+## Fonctionnalités
 
-| Fonctionnalité IA | Description | Technologie |
-|---|---|---|
-| **Smart Priority Scoring** | Classification automatique de l'urgence des notifications selon le contexte de l'événement | scikit-learn (Random Forest / Gradient Boosting) |
-| **NLP Event Summarization** | Génération de résumés lisibles à partir des payloads d'événements bruts | Hugging Face Transformers (BART / T5-small) |
-| **Anomaly Detection** | Détection de patterns inhabituels (pic de signalements, zone récurrente…) | scikit-learn (Isolation Forest) |
-| **Intelligent Routing** | Sélection automatique des destinataires et canaux selon le contexte (localisation, compétences, historique) | Modèle de scoring personnalisé |
+| Fonctionnalité | Description |
+|---|---|
+| **Réception d'événements** | Consommation des événements RabbitMQ depuis MS1–MS4 |
+| **Gestion des alertes** | Création, consultation et suivi des alertes |
+| **Dispatch de missions** | Communication des ordres de mission aux équipes de volontaires |
+| **Envoi de notifications** | Email et SMS via fournisseur configuré |
+| **Suivi de livraison** | Historique des tentatives d'envoi et statuts |
+| **Idempotence** | Déduplication par `eventId` |
 
-## Structure du projet
+## Entités
 
-```
-ms5-notification/
-├── app/
-│   ├── main.py                  # Point d'entrée FastAPI
-│   ├── api/routes/              # Endpoints REST
-│   ├── core/                    # Configuration, sécurité
-│   ├── models/                  # Modèles MongoDB (ODM)
-│   ├── schemas/                 # Pydantic schemas (DTO)
-│   ├── services/                # Logique métier
-│   │   └── ai/                  # Modules IA
-│   │       ├── priority_scorer.py
-│   │       ├── event_summarizer.py
-│   │       └── anomaly_detector.py
-│   ├── consumers/               # Consommateurs RabbitMQ
-│   ├── providers/               # Fournisseurs Email/SMS
-│   └── db/                      # Connexion MongoDB
-├── ai_models/                   # Modèles pré-entraînés sérialisés
-├── tests/
-├── requirements.txt
-├── Dockerfile
-└── README.md
-```
+| Entité | Description |
+|---|---|
+| `Alert` | Alerte créée à partir d'un événement métier |
+| `Notification` | Notification envoyée à un utilisateur |
+| `NotificationRecipient` | Destinataire d'une notification |
+| `NotificationHistory` | Historique des tentatives d'envoi |
 
 ## Événements consommés
 
@@ -56,6 +38,24 @@ ms5-notification/
 - `RESOURCE_ASSIGNED` (MS4)
 - `MAINTENANCE_OVERDUE` (MS4)
 
+## Structure des packages
+
+```
+com.project.notification/
+├── controller/     ← Endpoints REST
+├── service/        ← Logique métier (alertes, notifications)
+├── repository/     ← Accès H2
+├── entity/         ← Entités JPA
+├── dto/request/    ← DTO d'entrée
+├── dto/response/   ← DTO de sortie
+├── mapper/         ← Conversion DTO ↔ entité
+├── consumer/       ← Consommateurs RabbitMQ
+├── messaging/      ← Traitement des messages
+├── provider/       ← Fournisseurs Email/SMS
+├── config/         ← Configuration Spring
+└── exception/      ← Gestion d'erreurs
+```
+
 ## API REST
 
 | Méthode | Endpoint | Description |
@@ -63,5 +63,6 @@ ms5-notification/
 | GET | `/api/notifications` | Lister les notifications |
 | GET | `/api/notifications/{id}` | Détail d'une notification |
 | GET | `/api/notifications/history` | Historique de livraison |
-| GET | `/api/notifications/analytics` | Statistiques IA (priorités, anomalies) |
-| POST | `/api/notifications/test` | Test d'envoi (protégé) |
+| GET | `/api/alerts` | Lister les alertes |
+| GET | `/api/alerts/{id}` | Détail d'une alerte |
+| PATCH | `/api/alerts/{id}/acknowledge` | Acquitter une alerte |
