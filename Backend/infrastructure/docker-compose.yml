@@ -29,6 +29,42 @@ services:
     volumes:
       - keycloak_data:/opt/keycloak/data
 
+  mongodb:
+    image: mongo:7
+    container_name: forest-mongodb
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-forest_dev}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-change_me_local}
+      MONGO_INITDB_DATABASE: notification_db
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-equipment:
+    image: postgres:16-alpine
+    container_name: forest-postgres-equipment
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ${EQUIPMENT_DB_NAME:-equipment_db}
+      POSTGRES_USER: ${EQUIPMENT_DB_USER:-forest_dev}
+      POSTGRES_PASSWORD: ${EQUIPMENT_DB_PASSWORD:-change_me_local}
+    volumes:
+      - postgres_equipment_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${EQUIPMENT_DB_USER:-forest_dev}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   rabbitmq_data:
   keycloak_data:
+  mongodb_data:
+  postgres_equipment_data:
