@@ -918,3 +918,251 @@ classDiagram
 ```
 
 Les payloads sont des schémas transportés dans l'enveloppe `DomainEvent`, pas nécessairement des classes Java héritées. Chaque service reste propriétaire de ses données.
+
+
+---
+
+# Diagramme de classes global
+
+Vue consolidée des modèles de MS1, MS2, MS3, MS5 et du contrat commun des événements. Les traits pleins sont des relations internes à un bloc (sauf `idempotence`, dans le contrat). Les flèches en pointillés sont des références logiques (OpenFeign) ou des événements (RabbitMQ) : elles ne créent ni relation JPA ni base partagée.
+
+```mermaid
+classDiagram
+    direction TB
+
+    namespace MS1_FireReporting {
+        class FireReport {
+            +Long id
+            +String title
+            +String description
+            +LocalDateTime reportedAt
+            +FireStatus status
+            +String reporterId
+            +createReport()
+            +updateReport()
+            +changeStatus()
+        }
+        class FireLocation {
+            +Long id
+            +Double latitude
+            +Double longitude
+            +String address
+            +validateCoordinates()
+        }
+        class FireImage {
+            +Long id
+            +String imageUrl
+            +LocalDateTime uploadedAt
+        }
+        class FireStatusHistory {
+            +Long id
+            +FireStatus oldStatus
+            +FireStatus newStatus
+            +LocalDateTime changedAt
+            +String changedBy
+        }
+        class FireStatus {
+            <<enumeration>>
+            REPORTED
+            VERIFIED
+            IN_PROGRESS
+            CONTROLLED
+            CLOSED
+        }
+    }
+
+    namespace MS2_VolunteerIntervention {
+        class Volunteer {
+            +Long id
+            +String firstName
+            +String lastName
+            +String email
+            +String phone
+            +VolunteerStatus status
+            +updateAvailability()
+        }
+        class Skill {
+            +Long id
+            +String name
+            +String description
+        }
+        class Team {
+            +Long id
+            +String name
+            +String specialization
+            +addMember()
+            +removeMember()
+        }
+        class TeamMember {
+            +Long id
+            +Long volunteerId
+            +LocalDate joinedAt
+            +String role
+        }
+        class Intervention {
+            +Long id
+            +Long fireReportId
+            +Long teamId
+            +LocalDateTime startDate
+            +LocalDateTime endDate
+            +InterventionStatus status
+            +assignTeam()
+            +changeStatus()
+        }
+        class VolunteerStatus {
+            <<enumeration>>
+            AVAILABLE
+            UNAVAILABLE
+            ON_MISSION
+        }
+        class InterventionStatus {
+            <<enumeration>>
+            PLANNED
+            ASSIGNED
+            IN_PROGRESS
+            COMPLETED
+            CANCELLED
+        }
+    }
+
+    namespace MS3_ForestRisk {
+        class Forest {
+            +Long id
+            +String name
+            +String region
+            +Double area
+            +String forestType
+            +addZone()
+        }
+        class ForestZone {
+            +Long id
+            +String name
+            +Double latitude
+            +Double longitude
+            +Double area
+            +String riskCategory
+        }
+        class Vegetation {
+            +Long id
+            +String type
+            +Double density
+            +String description
+        }
+        class EnvironmentalData {
+            +Long id
+            +Double temperature
+            +Double humidity
+            +Double windSpeed
+            +LocalDateTime recordedAt
+        }
+        class RiskAssessment {
+            +Long id
+            +Double riskScore
+            +RiskLevel riskLevel
+            +LocalDateTime assessedAt
+            +calculateScore()
+        }
+        class RiskLevel {
+            <<enumeration>>
+            LOW
+            MEDIUM
+            HIGH
+            CRITICAL
+        }
+    }
+
+    namespace MS5_Notification {
+        class Notification {
+            +String id
+            +String eventId
+            +String eventType
+            +String title
+            +String message
+            +NotificationChannel channel
+            +NotificationStatus status
+            +LocalDateTime createdAt
+            +markAsSent()
+            +markAsFailed()
+        }
+        class NotificationRecipient {
+            +String id
+            +String userId
+            +String email
+            +String phone
+        }
+        class NotificationHistory {
+            +String id
+            +String notificationId
+            +String deliveryStatus
+            +LocalDateTime attemptedAt
+            +String errorMessage
+        }
+        class NotificationChannel {
+            <<enumeration>>
+            EMAIL
+            SMS
+        }
+        class NotificationStatus {
+            <<enumeration>>
+            PENDING
+            SENT
+            FAILED
+        }
+    }
+
+    namespace Contrat_Evenements {
+        class DomainEvent {
+            +UUID eventId
+            +String eventType
+            +Integer eventVersion
+            +Instant occurredAt
+            +String producer
+            +String correlationId
+            +JsonNode payload
+        }
+        class EventConsumerRecord {
+            +String eventId
+            +Instant consumedAt
+            +String consumer
+            +String processingStatus
+        }
+    }
+
+    %% Relations internes MS1
+    FireReport "1" *-- "1" FireLocation : localisation
+    FireReport "1" *-- "0..*" FireImage : pièces jointes
+    FireReport "1" *-- "0..*" FireStatusHistory : historique
+    FireReport --> FireStatus : statut
+
+    %% Relations internes MS2
+    Volunteer "*" -- "*" Skill : compétences
+    Volunteer "1" -- "0..*" TeamMember : adhésions
+    Team "1" -- "1..*" TeamMember : membres
+    Team "1" -- "0..*" Intervention : interventions
+    Volunteer --> VolunteerStatus
+    Intervention --> InterventionStatus
+
+    %% Relations internes MS3
+    Forest "1" *-- "1..*" ForestZone : zones
+    ForestZone "1" *-- "0..*" Vegetation : végétation
+    ForestZone "1" *-- "0..*" EnvironmentalData : observations
+    ForestZone "1" *-- "0..*" RiskAssessment : évaluations
+    RiskAssessment --> RiskLevel : niveau
+
+    %% Relations internes MS5
+    Notification "1" *-- "1..*" NotificationRecipient : destinataires
+    Notification "1" *-- "0..*" NotificationHistory : tentatives
+    Notification --> NotificationChannel : canal
+    Notification --> NotificationStatus : état
+
+    %% Références logiques entre services (aucune relation JPA)
+    Intervention ..> FireReport : fireReportId (OpenFeign)
+    FireReport ..> ForestZone : consulte la zone (OpenFeign)
+
+    %% Événements asynchrones (RabbitMQ)
+    FireReport ..> DomainEvent : publie FIRE_REPORTED / FIRE_STATUS_CHANGED
+    Intervention ..> DomainEvent : publie VOLUNTEER_ASSIGNED / INTERVENTION_COMPLETED
+    RiskAssessment ..> DomainEvent : publie HIGH_RISK_DETECTED
+    DomainEvent "1" ..> "0..*" Notification : eventId
+    DomainEvent "1" --> "0..1" EventConsumerRecord : idempotence
+```
