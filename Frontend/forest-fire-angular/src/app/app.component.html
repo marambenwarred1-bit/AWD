@@ -1,0 +1,8 @@
+<header>
+  <a class="brand" routerLink="/">🌲 Forest Fire Management</a>
+  <nav>
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Dashboard</a>
+    <a *ngFor="let s of services" [routerLink]="['/', s.route]" routerLinkActive="active">{{ s.name }}</a>
+  </nav>
+</header>
+<main><router-outlet /></main>

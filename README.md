@@ -4,7 +4,7 @@ Plateforme web distribuée dédiée à la gestion des signalements d'incendie, d
 
 Le projet repose sur une **architecture microservices polyglotte** composée de cinq microservices métier, d'un frontend Angular et d'une infrastructure de communication basée sur Spring Cloud Gateway, Eureka, Keycloak et RabbitMQ.
 
-> **État du dépôt :** structure initiale préparée pour GitHub. Les dossiers `Backend/` et `Frontend/` constituent les emplacements des applications. La présence d'un dossier ne signifie pas que le microservice correspondant est déjà implémenté.
+> **État du dépôt :** l'infrastructure (Eureka, API Gateway, observabilité) et le squelette Angular sont en place et fonctionnent. Les microservices MS1 à MS5 sont des squelettes : chacun expose uniquement `GET /api/hello`, enregistré dans Eureka et documenté par Swagger. Les entités et API métier décrites ci-dessous restent à implémenter.
 
 ## 1. Répartition des microservices
 
@@ -121,20 +121,21 @@ L'interopérabilité entre Java et Python repose sur un format d'échange commun
 ## 5. Structure du dépôt
 
 ```text
-forest-fire-management/
+AWD/
 ├── Backend/
-│   ├── ms1-fire-reporting/
-│   ├── ms2-volunteer-intervention/
-│   ├── ms3-equipment-resource/
-│   ├── ms4-notification/
-│   ├── ms5-ai-risk-assessment/
+│   ├── ms1-fire-reporting/            (Spring Boot, port 8081)
+│   ├── ms2-volunteer-intervention/    (Spring Boot, port 8082)
+│   ├── ms3-equipment-resource/        (Spring Boot, port 8083)
+│   ├── ms4-notification/              (Spring Boot, port 8084)
+│   ├── ms5-AI-risk-assessment/        (squelette Spring Boot, port 8085 + app Python/FastAPI non branchée)
 │   └── infrastructure/
-│       ├── api-gateway/
-│       ├── keycloak/
-│       └── docker-compose.yml
+│       ├── discovery/                 (Eureka Server, port 8761)
+│       ├── api-gateway/               (Spring Cloud Gateway, port 8080)
+│       ├── monitoring/                (Prometheus + Grafana via Docker Compose)
+│       └── keycloak/                  (non implémenté)
 │
 ├── Frontend/
-│   └── forest-fire-angular/
+│   └── forest-fire-angular/           (Angular 18, port 4200)
 │
 ├── Documentation/
 │   └── Diagrams/
@@ -143,7 +144,7 @@ forest-fire-management/
 └── .gitignore
 ```
 
-Cette arborescence représente l'organisation cible du dépôt. Les dossiers peuvent être initialisés progressivement selon l'avancement des développements.
+Il n'existe pas encore de `docker-compose.yml` global : RabbitMQ et Keycloak ne sont pas encore intégrés. Le seul fichier Compose actuel est `Backend/infrastructure/monitoring/docker-compose.yml`.
 
 ## 6. Prérequis techniques
 
@@ -161,5 +162,127 @@ Les outils nécessaires au développement sont :
 | Docker | Conteneurisation |
 | Docker Compose | Démarrage de l'infrastructure locale |
 
-Les versions précises de Java, Spring Boot, Angular et des autres dépendances devront être définies et harmonisées par l'équipe avant l'initialisation des applications.
+Versions retenues (alignées sur le projet du professeur) :
 
+| Élément | Version |
+|---|---|
+| Java | 17 (Amazon Corretto 17 recommandé) |
+| Spring Boot | 3.2.5 |
+| Spring Cloud | 2023.0.3 |
+| springdoc-openapi | 2.5.0 |
+| Angular | 18 (Node.js 20) |
+| Maven | 3.9+ |
+
+## 7. API Gateway
+
+Le gateway (`Backend/infrastructure/api-gateway`, port **8080**) est le point d'entrée unique. Il s'enregistre dans Eureka et route chaque préfixe vers le service correspondant avec répartition de charge (`lb://`). Le préfixe est retiré avant l'appel du service.
+
+| Route | Service Eureka | Exemple |
+|---|---|---|
+| `/ms1/**` | `MS1-FIRE-REPORTING` | `GET http://localhost:8080/ms1/api/hello` |
+| `/ms2/**` | `MS2-VOLUNTEER-INTERVENTION` | `GET http://localhost:8080/ms2/api/hello` |
+| `/ms3/**` | `MS3-EQUIPMENT-RESOURCE` | `GET http://localhost:8080/ms3/api/hello` |
+| `/ms4/**` | `MS4-NOTIFICATION` | `GET http://localhost:8080/ms4/api/hello` |
+| `/ms5/**` | `MS5-AI-RISK-ASSESSMENT` | `GET http://localhost:8080/ms5/api/hello` |
+
+- **Swagger unifié :** http://localhost:8080/swagger-ui.html, avec une liste déroulante contenant la documentation de chaque microservice. Les services utilisent `server.forward-headers-strategy=framework` afin que « Try it out » passe par le gateway.
+- **CORS :** autorisé pour `http://localhost:4200` (Angular) et `http://localhost:8080` (Swagger).
+- **Eureka :** http://localhost:8761.
+- Pour tester la répartition de charge, lancer une seconde instance d'un service sur un autre port (`--server.port=9081`) : les deux instances apparaissent dans Eureka sous le même nom.
+
+## 8. Observabilité
+
+Chaque service Java (discovery, gateway, MS1 à MS5) expose Spring Boot Actuator :
+
+- `/actuator/health` : état du service.
+- `/actuator/prometheus` : métriques au format Prometheus. Le gateway exporte aussi les métriques par route (`spring_cloud_gateway_requests_*`).
+
+Prometheus et Grafana sont décrits dans `Backend/infrastructure/monitoring/` :
+
+```bash
+cd Backend/infrastructure/monitoring
+docker compose up -d
+```
+
+- Prometheus : http://localhost:9090 (Status > Targets : les 7 cibles doivent être `UP`).
+- Grafana : http://localhost:3000 (`admin` / `admin`), tableau de bord « Forest Fire - Services » (services actifs, mémoire JVM, CPU, requêtes par seconde, temps de réponse, requêtes par route du gateway).
+
+Docker doit être démarré, et les services doivent tourner sur l'hôte avant Prometheus (`host.docker.internal:<port>`).
+
+**Sans Docker (Windows) :** Prometheus et Grafana s'exécutent aussi en versions portables (zip, sans droits administrateur) à partir de `%USERPROFILE%\tools\`. Après avoir démarré les services Java :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Backend\infrastructure\monitoring\local\start-local.ps1
+```
+
+Arrêt : `local\stop-local.ps1`. Le détail du téléchargement est dans `Backend/infrastructure/monitoring/README.md`.
+
+## 9. Lancer le projet
+
+Ordre de démarrage : Eureka, microservices, gateway, puis frontend.
+
+```bash
+# Backend : dans chaque dossier (discovery, ms1..ms5, api-gateway)
+mvn clean package -DskipTests
+java -jar target/*SNAPSHOT.jar
+
+# Frontend
+cd Frontend/forest-fire-angular
+npm install
+npm start          # http://localhost:4200
+```
+
+| Composant | URL |
+|---|---|
+| Frontend Angular | http://localhost:4200 |
+| API Gateway | http://localhost:8080 |
+| Swagger (tous les services) | http://localhost:8080/swagger-ui.html |
+| Eureka | http://localhost:8761 |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3000 |
+
+Le frontend appelle uniquement le gateway (`Frontend/forest-fire-angular/src/app/core/config/api.config.ts`) et jamais les ports internes des microservices. Son tableau de bord affiche l'état (`/actuator/health`) et le message `/api/hello` de chaque service.
+
+Chaque module Maven est un projet indépendant, sans pom parent : dans l'IDE, ajouter chaque `pom.xml` comme projet Maven. Pour un nouveau microservice Java, reprendre les versions du tableau de la section 6.
+
+### Réseau d'entreprise (proxy avec certificat)
+
+Si Maven ou npm échouent avec une erreur de certificat (`PKIX path building failed`, `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`) :
+
+```bash
+# Maven : utiliser le magasin de certificats Windows
+export MAVEN_OPTS="-Djavax.net.ssl.trustStoreType=Windows-ROOT -Djavax.net.ssl.trustStore=NUL"
+
+# npm : fournir un fichier PEM contenant les certificats racine
+export NODE_EXTRA_CA_CERTS="C:/chemin/vers/win-roots.pem"
+```
+
+Après un changement de version ou si l'IDE signale des erreurs inattendues, faire un `mvn clean package` : des classes compilées par l'IDE peuvent rester dans `target/`.
+
+## 10. Tester le projet
+
+Une fois tout démarré (section 9, plus Prometheus/Grafana via `start-local.ps1` ou Docker Compose), le test se fait depuis le frontend et le gateway.
+
+**Windows sans Docker :** démarrer Eureka et attendre `UP` sur http://localhost:8761/actuator/health, puis lancer MS1 à MS5 et le gateway (chacun avec `java -jar target/*SNAPSHOT.jar`), puis Prometheus/Grafana, puis `npm start`. Le `mvnw` de `discovery` télécharge Maven : hors ligne, utiliser `mvn` installé.
+
+| Étape | Action | Résultat attendu |
+|---|---|---|
+| Frontend | Ouvrir http://localhost:4200 et parcourir les pages Incendies, Interventions, Équipements, Notifications, Forêts | Chaque page affiche l'état `UP` et le message hello du service (appels via le gateway uniquement) |
+| Gateway | `curl http://localhost:8080/ms1/api/hello` (idem `ms2` à `ms5`) | HTTP 200 et `{"message":"Hello World from MSx ..."}` |
+| Swagger | http://localhost:8080/swagger-ui.html, choisir un service dans la liste, « Try it out » sur `/api/hello` | Réponse 200 passant par le gateway |
+| CORS | `curl -i -X OPTIONS http://localhost:8080/ms1/api/hello -H "Origin: http://localhost:4200" -H "Access-Control-Request-Method: GET"` | `Access-Control-Allow-Origin: http://localhost:4200` |
+| Eureka | http://localhost:8761 | 6 instances : `API-GATEWAY` et `MS1` à `MS5` |
+| Actuator | `curl http://localhost:<port>/actuator/health` (8761, 8080 à 8085), puis `/actuator/prometheus` et `/actuator/metrics` | `{"status":"UP"}` et métriques au format Prometheus |
+| Prometheus | http://localhost:9090/targets (ou la requête `up`) | 7 cibles `UP` |
+| Grafana | http://localhost:3000 (`admin` / `admin`), tableau de bord « Forest Fire - Services » ; générer du trafic en rappelant les endpoints hello | Les panneaux (services actifs, JVM, requêtes par seconde, requêtes par route) évoluent |
+| Résilience | Arrêter un service (par exemple MS3) | Sa cible Prometheus passe `DOWN` après environ 10 s, `/ms3/api/hello` échoue, et son instance disparaît d'Eureka après expiration du lease |
+| Répartition de charge | Lancer une seconde instance avec `--server.port=9081` | Deux instances sous le même nom dans Eureka, requêtes réparties |
+
+Seul `GET /api/hello` existe pour l'instant : il n'y a pas encore d'endpoints métier à tester.
+
+## 11. Limites connues
+
+- Les microservices n'exposent que `GET /api/hello`. Les pages Angular par fonctionnalité (incendies, interventions, équipements, notifications, forêts) sont des pages de démonstration en attente des vraies API.
+- Aucune sécurité (Keycloak / JWT) ni RabbitMQ n'est encore en place.
+- MS5 contient deux parties non reliées : le squelette Spring Boot (port 8085, enregistré dans Eureka) et l'application Python FastAPI (`app/`, non enregistrée dans Eureka, dont les routeurs ne sont pas montés).
+- La pile Prometheus/Grafana a été validée sans Docker (scripts `monitoring/local/`) ; la variante Docker Compose n'a pas encore été testée.

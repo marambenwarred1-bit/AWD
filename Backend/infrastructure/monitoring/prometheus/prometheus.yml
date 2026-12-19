@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 10s
+
+scrape_configs:
+  - job_name: spring-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['host.docker.internal:8761']
+        labels: { service: discovery }
+      - targets: ['host.docker.internal:8080']
+        labels: { service: api-gateway }
+      - targets: ['host.docker.internal:8081']
+        labels: { service: ms1-fire-reporting }
+      - targets: ['host.docker.internal:8082']
+        labels: { service: ms2-volunteer-intervention }
+      - targets: ['host.docker.internal:8083']
+        labels: { service: ms3-equipment-resource }
+      - targets: ['host.docker.internal:8084']
+        labels: { service: ms4-notification }
+      - targets: ['host.docker.internal:8085']
+        labels: { service: ms5-ai-risk-assessment }

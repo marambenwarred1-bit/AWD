@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 10s
+
+scrape_configs:
+  - job_name: spring-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['localhost:8761']
+        labels: { service: discovery }
+      - targets: ['localhost:8080']
+        labels: { service: api-gateway }
+      - targets: ['localhost:8081']
+        labels: { service: ms1-fire-reporting }
+      - targets: ['localhost:8082']
+        labels: { service: ms2-volunteer-intervention }
+      - targets: ['localhost:8083']
+        labels: { service: ms3-equipment-resource }
+      - targets: ['localhost:8084']
+        labels: { service: ms4-notification }
+      - targets: ['localhost:8085']
+        labels: { service: ms5-ai-risk-assessment }
