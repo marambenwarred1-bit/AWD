@@ -259,7 +259,28 @@ export NODE_EXTRA_CA_CERTS="C:/chemin/vers/win-roots.pem"
 
 Après un changement de version ou si l'IDE signale des erreurs inattendues, faire un `mvn clean package` : des classes compilées par l'IDE peuvent rester dans `target/`.
 
-## 10. Limites connues
+## 10. Tester le projet
+
+Une fois tout démarré (section 9, plus Prometheus/Grafana via `start-local.ps1` ou Docker Compose), le test se fait depuis le frontend et le gateway.
+
+**Windows sans Docker :** démarrer Eureka et attendre `UP` sur http://localhost:8761/actuator/health, puis lancer MS1 à MS5 et le gateway (chacun avec `java -jar target/*SNAPSHOT.jar`), puis Prometheus/Grafana, puis `npm start`. Le `mvnw` de `discovery` télécharge Maven : hors ligne, utiliser `mvn` installé.
+
+| Étape | Action | Résultat attendu |
+|---|---|---|
+| Frontend | Ouvrir http://localhost:4200 et parcourir les pages Incendies, Interventions, Équipements, Notifications, Forêts | Chaque page affiche l'état `UP` et le message hello du service (appels via le gateway uniquement) |
+| Gateway | `curl http://localhost:8080/ms1/api/hello` (idem `ms2` à `ms5`) | HTTP 200 et `{"message":"Hello World from MSx ..."}` |
+| Swagger | http://localhost:8080/swagger-ui.html, choisir un service dans la liste, « Try it out » sur `/api/hello` | Réponse 200 passant par le gateway |
+| CORS | `curl -i -X OPTIONS http://localhost:8080/ms1/api/hello -H "Origin: http://localhost:4200" -H "Access-Control-Request-Method: GET"` | `Access-Control-Allow-Origin: http://localhost:4200` |
+| Eureka | http://localhost:8761 | 6 instances : `API-GATEWAY` et `MS1` à `MS5` |
+| Actuator | `curl http://localhost:<port>/actuator/health` (8761, 8080 à 8085), puis `/actuator/prometheus` et `/actuator/metrics` | `{"status":"UP"}` et métriques au format Prometheus |
+| Prometheus | http://localhost:9090/targets (ou la requête `up`) | 7 cibles `UP` |
+| Grafana | http://localhost:3000 (`admin` / `admin`), tableau de bord « Forest Fire - Services » ; générer du trafic en rappelant les endpoints hello | Les panneaux (services actifs, JVM, requêtes par seconde, requêtes par route) évoluent |
+| Résilience | Arrêter un service (par exemple MS3) | Sa cible Prometheus passe `DOWN` après environ 10 s, `/ms3/api/hello` échoue, et son instance disparaît d'Eureka après expiration du lease |
+| Répartition de charge | Lancer une seconde instance avec `--server.port=9081` | Deux instances sous le même nom dans Eureka, requêtes réparties |
+
+Seul `GET /api/hello` existe pour l'instant : il n'y a pas encore d'endpoints métier à tester.
+
+## 11. Limites connues
 
 - Les microservices n'exposent que `GET /api/hello`. Les pages Angular par fonctionnalité (incendies, interventions, équipements, notifications, forêts) sont des pages de démonstration en attente des vraies API.
 - Aucune sécurité (Keycloak / JWT) ni RabbitMQ n'est encore en place.
